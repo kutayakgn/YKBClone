@@ -1,5 +1,7 @@
 # ButtonComponent güncellemeleri
 
+Etiketleri Türkçe/İngilizce baş harflere dönüştürmek için **[BUTTON-LABEL-CASE.md](BUTTON-LABEL-CASE.md)**: yerelde açılan özel URL, tüm belgeler için önce/sonra raporu, `ATM` istisnası ve doğrulanan staging görevleriyle toplu güncelleme.
+
 Animasyonlu mobil buton için **[ANIMATED-BUTTON.md](ANIMATED-BUTTON.md)**: mevcut ButtonComponent’e `animated-cta` görünümü eklenir; tam mapper/view/CSS/JS dosyaları, orijinal Lottie verisi ve Kentico/bundle kurulum adımları bu pakettedir.
 
 ## MobilUrl güncellemesi

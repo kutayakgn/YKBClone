@@ -1,0 +1,78 @@
+@* Mevcut iki tablo ve aralarındaki ödemesiz dönem notunun yerine yapıştırın. *@
+<div class="apply-calc__plan-scroll apply-calc__plan-scroll--summary"
+     role="region"
+     aria-label="@Localizer.Get("calculator.plan.summary", "Kredi özeti")"
+     tabindex="0">
+    <table class="apply-calc__plan-summary-table">
+        <tbody>
+            <tr>
+                <td class="is-label">@Localizer.Get("haber.tarih", "Tarih")</td>
+                <td data-plan-today></td>
+                <td class="is-label">@Localizer.Get("calculator.loanamount", "Kredi Tutarı")</td>
+                <td><span data-plan-principal></span> TL</td>
+            </tr>
+            <tr>
+                <td class="is-label">@Localizer.Get("currency.unit", "Para birimi")</td>
+                <td>TL</td>
+                <td class="is-label">@Localizer.Get("calculator.instalmentcount", "Kredi Taksit Sayısı")</td>
+                <td><span data-plan-maturity></span> @Localizer.Get("common.months", "AY")</td>
+            </tr>
+            <tr>
+                <td class="is-label">@Localizer.Get("calculator.monthlyinterest", "Aylık Faiz Oranı")</td>
+                <td>% <span data-plan-interest></span></td>
+                <td class="is-label">@Localizer.Get("calculator.kkdfrate", "KKDF Oranı")</td>
+                <td>% <span data-plan-kkdf></span></td>
+            </tr>
+            <tr>
+                <td class="is-label">@Localizer.Get("calculator.bsmvrate", "BSMV Oranı")</td>
+                <td>% <span data-plan-bsmv></span></td>
+                <td class="is-label">@Localizer.Get("calculator.firstinstalment", "İlk Taksit Tutarı")</td>
+                <td><span data-plan-monthly></span> TL</td>
+            </tr>
+            <tr>
+                <td class="is-label">@Localizer.Get("calculator.monthlycost", "Aylık Maliyet Oranı")</td>
+                <td>% <span data-plan-monthly-cost></span></td>
+                <td class="is-label">@Localizer.Get("calculator.annualcost", "Yıllık Maliyet Oranı")</td>
+                <td>% <span data-plan-yearly-cost></span></td>
+            </tr>
+            <tr>
+                <td class="is-label">@Localizer.Get("header.customertype", "Müşteri türü")</td>
+                <td>@Localizer.Get("calculator.personal", "Bireysel")</td>
+                <td class="is-label">@Localizer.Get("calculator.loancategory", "Kredi Türü")</td>
+                <td data-plan-credit-type></td>
+            </tr>
+            <tr>
+                <td class="is-label">@Localizer.Get("calculator.campaign", "Kampanya")</td>
+                <td data-plan-campaign></td>
+                <td class="is-label">@Localizer.Get("calculator.totalrepayment", "Toplam Geri Ödeme Tutarı")</td>
+                <td><span data-plan-total></span> TL</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+@* Görünürlüğü mevcut hesaplama kodu yönetir. *@
+<p class="apply-calc__plan-note" data-plan-deferred-note hidden>
+    @Localizer.Get("calculator.deferrednotice", "* Ödemesiz dönemlerin faizi, ilk taksit tutarına yansıtılmaktadır.")
+</p>
+
+<div class="apply-calc__plan-scroll apply-calc__plan-scroll--instalments"
+     role="region"
+     aria-label="@Localizer.Get("calculator.paymentplan", "Ödeme planı")"
+     tabindex="0">
+    <table class="apply-calc__plan-table">
+        <thead>
+            <tr>
+                <th scope="col">@Localizer.Get("calculator.instalmentnumber", "Taksit No")</th>
+                <th scope="col">@Localizer.Get("calculator.instalmentdate", "Taksit Tarihi")</th>
+                <th scope="col">@Localizer.Get("calculator.instalmentamount", "Taksit Tutarı")</th>
+                <th scope="col">@Localizer.Get("calculator.instalmentprincipal", "Taksit İçindeki Anapara")</th>
+                <th scope="col">@Localizer.Get("calculator.instalmentinterest", "Taksit İçindeki Faiz")</th>
+                <th scope="col">KKDF</th>
+                <th scope="col">BSMV</th>
+                <th scope="col">@Localizer.Get("calculator.remainingprincipal", "Kalan Anapara")</th>
+            </tr>
+        </thead>
+        <tbody data-apply-calc-plan-rows></tbody>
+    </table>
+</div>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Override with -p:Kentico13LibraryPath=... if your package cache differs. -->
+    <Kentico13LibraryPath Condition="'$(Kentico13LibraryPath)' == ''">$(UserProfile)\.nuget\packages\kentico.xperience.libraries\13.0.215\lib\net8.0</Kentico13LibraryPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="$(Kentico13LibraryPath)\CMS.*.dll">
+      <Private>false</Private>
+    </Reference>
+    <Compile Include="..\..\Web\Controllers\ButtonLabelCaseController.cs" Link="ButtonLabelCaseController.cs" />
+  </ItemGroup>
+  <Target Name="VerifyKentico13Assemblies" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(Kentico13LibraryPath)\CMS.DocumentEngine.dll')" Text="Kentico 13.0.215 assemblies were not found. Supply -p:Kentico13LibraryPath with the cached Kentico lib/net8.0 directory." />
+  </Target>
+</Project>

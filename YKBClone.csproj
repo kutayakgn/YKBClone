@@ -8,6 +8,9 @@
 
   <!-- Transfer package targets the external Kentico/Clean Architecture solution. -->
   <ItemGroup>
+    <Compile Remove="Redirect301Transfer/**/*.cs" />
+    <Content Remove="Redirect301Transfer/**" />
+    <None Include="Redirect301Transfer/**/*.cs" />
     <Compile Remove="CookieConsentTransfer/**/*.cs" />
     <Content Remove="CookieConsentTransfer/**" />
     <None Include="CookieConsentTransfer/**/*.cs;CookieConsentTransfer/**/*.cshtml" />
