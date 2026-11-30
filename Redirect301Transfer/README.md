@@ -2,7 +2,7 @@
 
 ## 1. Custom Table oluştur
 
-Kentico yönetiminde **Custom tables → New custom table** ile tabloyu oluştur. Görünen adı **301 Redirect**, namespace değeri `customtable`, adı `Redirect301` olsun. Live site kodu tabloyu `customtable.Redirect301` sınıf adıyla okur. Sihirbazda tabloyu ilgili siteye ata.
+Kentico yönetiminde **Custom tables → New custom table** ile tabloyu oluştur. Görünen adı **301 Redirect**, namespace değeri `YkbYapikredi`, adı `Redirect301` olsun. Live site kodu tabloyu `YkbYapikredi.Redirect301` sınıf adıyla okur. Sihirbazda tabloyu ilgili siteye ata.
 
 | Alan adı | Tip | Zorunlu | Örnek |
 | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ Bu sıralamayla endpoint boş bir 404 döndüğünde yönlendirme kararı özel 
 - Çalışan bir sayfa, yolu tabloda bulunsa bile normal yanıtını verir. Diğer durum kodları için de yönlendirme tablosu okunmaz.
 - Eşleşme uygulama köküne göre yapılır. Büyük/küçük harf ve sondaki eğik çizgi farkı yok sayılır. Query string aramaya katılmaz ve hedefe taşınmaz. Sanal dizin kullanılıyorsa hedefe `PathBase` eklenir.
 - İlk 404 iki alanı tek sorguda okur. Aynı uygulama sunucusundaki sonraki 404'ler, kayıt bulunsa da bulunmasa da, bellekte ortalama O(1) maliyetle aranır. Bu okuma modeli için ayrıca SQL indeksi oluşturmak gerekmez.
-- Kentico üzerinden satır ekleme, güncelleme veya silme, `customtableitem.customtable.redirect301|all` bağımlılığını geçersiz kılar. Sonraki 404 listeyi yeniden yükler. Önbellek süresi 60 dakikadır. Admin ve live site ayrı çalışıyorsa değişikliğin diğer sunuculara iletilmesi Kentico web farm senkronizasyonuna bağlıdır.
+- Kentico üzerinden satır ekleme, güncelleme veya silme, `customtableitem.ykbyapikredi.redirect301|all` bağımlılığını geçersiz kılar. Sonraki 404 listeyi yeniden yükler. Önbellek süresi 60 dakikadır. Admin ve live site ayrı çalışıyorsa değişikliğin diğer sunuculara iletilmesi Kentico web farm senkronizasyonuna bağlıdır.
 - Geçersiz veya site dışı hedefler atlanır. Aynı kaynaktan birden fazla geçerli kural varsa ya da kaynak kendisini hedefliyorsa o yol 404 kalır. Tablo okunamazsa hata loglanır ve mevcut 404 akışı devam eder.
 
 ## Ortamda doğrulama

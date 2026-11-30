@@ -12,7 +12,7 @@ namespace YkbYapikredi.Web.Middleware;
 
 public sealed class NotFoundRedirectMiddleware
 {
-    public const string TableClassName = "customtable.Redirect301";
+    public const string TableClassName = "YkbYapikredi.Redirect301";
 
     private readonly RequestDelegate next;
     private readonly IProgressiveCache cache;
