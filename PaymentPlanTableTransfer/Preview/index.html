@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ödeme planı tabloları — önizleme</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Ubuntu:300,400,500,700&subset=latin,latin-ext&display=swap">
+    <style>
+        /* Yalnızca önizleme: kullanıcının eski kuralları önce yüklenir. */
+        :root { --apply-border: #d8e0ed; --apply-blue: #003584; --apply-muted: #6c757d; }
+        .apply-calc__plan-scroll { overflow-x: auto; }
+        .apply-calc__plan-scroll + .apply-calc__plan-scroll { margin-top: 24px; }
+        .apply-calc__plan-summary-table,
+        .apply-calc__plan-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+        .apply-calc__plan-summary-table td,
+        .apply-calc__plan-table th,
+        .apply-calc__plan-table td { padding: 10px 12px; border: 1px solid var(--apply-border); }
+        .apply-calc__plan-summary-table .is-label { width: 22%; background: #f3f7fb; color: var(--apply-blue); }
+        .apply-calc__plan-table th,
+        .apply-calc__plan-table td { text-align: center; white-space: nowrap; }
+        .apply-calc__plan-table thead th { background: #f3f7fb; font-weight: 600; color: var(--apply-blue); }
+        .apply-calc__plan-table tbody tr:nth-child(odd) { background: #fafcfe; }
+        .apply-calc__plan-note { margin: 16px 0 0; font-size: 13px; color: var(--apply-muted); }
+        @media only screen and (max-width: 767px) {
+            .apply-calc__plan-summary-table .is-label { width: auto; }
+        }
+    </style>
+    <link rel="stylesheet" href="../Web/wwwroot/css/components/apply-calc-plan-tables.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f1f3f5; color: #1f1f1f; font-family: Ubuntu, Arial, sans-serif; }
+        .preview-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; max-width: 1140px; margin: 24px auto; padding: 0 16px; font-size: 14px; }
+        .preview-tools label { display: inline-flex; align-items: center; gap: 8px; }
+        .preview-tools select { padding: 6px 10px; font: inherit; }
+        .preview-tools input { accent-color: #003584; }
+        .preview-modal { width: calc(100% - 32px); max-width: 1140px; margin: 0 auto 32px; border-radius: 8px; background: #fff; }
+        .preview-title { margin: 0; padding: 24px 30px; border-bottom: 1px solid #dee2e6; color: #003584; font-size: 24px; font-weight: 500; }
+        .preview-body { min-width: 0; padding: 30px; }
+        .preview-status { margin: 0; font-size: 12px; color: #575f67; }
+        .preview-error { color: #b52222; line-height: 1.6; }
+        @media (max-width: 575px) {
+            .preview-tools { margin: 16px auto; }
+            .preview-modal { width: calc(100% - 16px); }
+        }
+    </style>
+</head>
+<body>
+    <form class="preview-tools" aria-label="Önizleme seçenekleri">
+        <label for="preview-rows">Taksit satırı
+            <select id="preview-rows" name="rows">
+                <option value="0">0</option>
+                <option value="1">1</option>
+                <option value="12">12</option>
+                <option value="120">120</option>
+            </select>
+        </label>
+        <label><input id="preview-deferred" name="deferred" type="checkbox"> Ödemesiz dönem notu</label>
+        <label><input id="preview-long" name="long" type="checkbox"> Uzun kampanya metni</label>
+        <p class="preview-status" role="status">Tablolar yükleniyor…</p>
+    </form>
+    <main class="preview-modal">
+        <h1 class="preview-title">Ödeme Planı</h1>
+        <div class="preview-body" id="plan-region"></div>
+    </main>
+    <script type="module">
+        const params = new URLSearchParams(location.search);
+        const allowedCounts = [0, 1, 12, 120];
+        const requestedCount = Number(params.get('rows') ?? '12');
+        const count = allowedCounts.includes(requestedCount) ? requestedCount : 12;
+        const deferred = params.get('deferred') === '1';
+        const longCampaign = params.get('long') === '1';
+        const rowControl = document.querySelector('#preview-rows');
+        const deferredControl = document.querySelector('#preview-deferred');
+        const longControl = document.querySelector('#preview-long');
+        rowControl.value = String(count);
+        deferredControl.checked = deferred;
+        longControl.checked = longCampaign;
+
+        document.querySelector('.preview-tools').addEventListener('change', () => {
+            const next = new URL(location.href);
+            next.searchParams.set('rows', rowControl.value);
+            next.searchParams.set('deferred', deferredControl.checked ? '1' : '0');
+            next.searchParams.set('long', longControl.checked ? '1' : '0');
+            location.href = next.href;
+        });
+
+        const fixtures = [
+            ['12.594,90', '5.587,90', '5.390,00', '808,50', '94.412,10'],
+            ['12.594,90', '5.979,45', '5.088,81', '763,32', '88.432,65'],
+            ['12.594,90', '6.398,42', '4.766,52', '714,98', '82.034,23'],
+            ['12.594,90', '6.846,76', '4.421,64', '663,25', '75.187,47'],
+            ['12.594,90', '7.326,52', '4.052,60', '607,89', '67.860,95'],
+            ['12.594,90', '7.839,87', '3.657,71', '548,66', '60.021,08'],
+            ['12.594,90', '8.389,22', '3.235,14', '485,27', '51.631,86'],
+            ['12.594,90', '8.977,06', '2.782,96', '417,44', '42.654,80'],
+            ['12.594,90', '9.606,09', '2.299,09', '344,86', '33.048,71'],
+            ['12.594,90', '10.279,17', '1.781,33', '267,20', '22.769,54'],
+            ['12.594,90', '10.999,44', '1.227,28', '184,09', '11.770,10'],
+            ['12.594,83', '11.770,10', '634,41', '95,16', '0,00']
+        ];
+        const region = document.querySelector('#plan-region');
+        const status = document.querySelector('.preview-status');
+        try {
+            const response = await fetch('../Html/payment-plan-tables.cshtml.txt');
+            if (!response.ok) throw new Error(`Tablo parçası yüklenemedi (${response.status}).`);
+            const source = await response.text();
+            region.innerHTML = source
+                .replace(/@\*[\s\S]*?\*@/g, '')
+                .replace(/@Localizer\.Get\("(?:\\.|[^"\\])*",\s*"((?:\\.|[^"\\])*)"\)/g,
+                    (_, fallback) => fallback.replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+
+            const summary = {
+                today: '16.11.2026', principal: '100.000,00', maturity: String(count),
+                interest: '5,39', kkdf: '15,00', bsmv: '15,00', monthly: '12.594,90',
+                'monthly-cost': '6,93', 'yearly-cost': '123,5258',
+                'credit-type': 'Bireysel İhtiyaç',
+                campaign: longCampaign
+                    ? 'BİREYSEL İHTİYAÇ KREDİSİ — UZUN KAMPANYA ADI VE TÜRKÇE KARAKTERLER İÇEREN ÖRNEK KAMPANYA METNİ — KAMPANYA12345678901234567890123456789012345678901234567890'
+                    : 'BİREYSEL İHTİYAÇ KREDİSİ - 5',
+                total: '151.138,73'
+            };
+            for (const [key, value] of Object.entries(summary)) {
+                const target = region.querySelector(`[data-plan-${key}]`);
+                if (!target) throw new Error(`Servis alanı bulunamadı: data-plan-${key}`);
+                target.textContent = value;
+            }
+            const note = region.querySelector('[data-plan-deferred-note]');
+            if (note) note.hidden = !deferred;
+            const tbody = region.querySelector('[data-apply-calc-plan-rows]');
+            if (!tbody) throw new Error('Taksit satırlarının tbody alanı bulunamadı.');
+            const rows = document.createDocumentFragment();
+            for (let index = 0; index < count; index++) {
+                const [payment, principal, interest, tax, remaining] = fixtures[index % fixtures.length];
+                const date = new Date(Date.UTC(2026, 11 + index, 16));
+                const dateText = `${String(date.getUTCDate()).padStart(2, '0')}/${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()}`;
+                const values = [index + 1, dateText, payment + ' TL', principal + ' TL', interest + ' TL', tax + ' TL', tax + ' TL', remaining + ' TL'];
+                const row = document.createElement('tr');
+                for (const value of values) {
+                    const cell = document.createElement('td');
+                    cell.textContent = value;
+                    row.append(cell);
+                }
+                rows.append(row);
+            }
+            tbody.replaceChildren(rows);
+            status.textContent = `${count} örnek satır · Veriler yalnızca görünüm kontrolü içindir.`;
+            document.documentElement.dataset.previewReady = 'true';
+        } catch (error) {
+            status.textContent = 'Önizleme yüklenemedi.';
+            const message = document.createElement('p');
+            message.className = 'preview-error';
+            message.textContent = `${error.message} Önizlemeyi HTTP sunucusu üzerinden açın.`;
+            region.replaceChildren(message);
+            console.error(error);
+        }
+    </script>
+</body>
+</html>
