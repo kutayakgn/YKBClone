@@ -6,16 +6,16 @@ const { runInNewContext } = require("node:vm");
 
 const script = name => readFileSync(join(__dirname, "../Web/wwwroot/js/components", name + ".js"), "utf8");
 
-function analytics(measurementId, disabled = false) {
+function analytics(measurementId, disabled = false, initiallyAllowed = true) {
     const requests = [];
-    const window = { ["ga-disable-" + measurementId]: disabled };
+    const window = Object.assign(new EventTarget(), { ["ga-disable-" + measurementId]: disabled });
     const document = {
-        currentScript: { dataset: { measurementId, cookiePrefix: "ykbconsent" } },
+        currentScript: { dataset: { measurementId, analyticsAllowed: String(initiallyAllowed), cookiePrefix: "ykbconsent" } },
         createElement: () => ({}),
         head: { append: element => requests.push(element.src) }
     };
     runInNewContext(script("cookie-analytics"), { document, window });
-    return { requests, commands: (window.dataLayer || []).map(command => Array.from(command)) };
+    return { requests, window, commands: (window.dataLayer || []).map(command => Array.from(command)) };
 }
 
 test("GA4 loader only runs with a valid measurement ID and puts consent before config", () => {
@@ -64,6 +64,7 @@ function consentPage({ saved, replies, fonts }) {
     });
     const icon = element({});
     let clickHandler;
+    let receive;
     const root = {
         dataset: {
             hasChoice: String(Boolean(saved)),
@@ -78,17 +79,23 @@ function consentPage({ saved, replies, fonts }) {
         cookieBanner: banner,
         cookieModal: modal,
         cookieIcon: icon,
-        cookieConsentToken: { action: "https://localhost/cookie/agree" },
-        ykbCookieAnalytics: saved?.[1] ? { dataset: { measurementId: "G-TEST" } } : null
+        cookieConsentToken: { action: "https://localhost/cookie/agree", elements: { namedItem: () => ({ value: "1" }) } },
+        ykbCookieAnalytics: { dataset: { measurementId: "G-TEST", analyticsAllowed: String(!!saved?.[1]) } }
     };
-    const window = {
-        location: { reload: () => { reloads++; } },
-        addEventListener() {}
-    };
+    const window = Object.assign(new EventTarget(), { location: { reload: () => { reloads++; } } });
+    const googleScripts = [];
+    runInNewContext(script("cookie-analytics"), {
+        window, document: {
+            currentScript: elements.ykbCookieAnalytics, createElement: () => ({}),
+            head: { append: element => googleScripts.push(element) }
+        }
+    });
 
     runInNewContext(script("cookie-consent"), {
         document: { getElementById: id => elements[id], fonts },
-        window,
+        window, CustomEvent: class extends Event {
+            constructor(type, { detail }) { super(type); this.detail = detail; }
+        },
         crypto: { randomUUID: () => "event-" + (++postNumber) },
         FormData: class extends Map {
             constructor() {
@@ -97,7 +104,7 @@ function consentPage({ saved, replies, fonts }) {
         },
         BroadcastChannel: class {
             postMessage(message) { messages.push(message); }
-            addEventListener() {}
+            addEventListener(type, handler) { receive = handler; }
         },
         fetch: async (url, options) => {
             requests.push({ url, options });
@@ -109,7 +116,7 @@ function consentPage({ saved, replies, fonts }) {
     return {
         bannerVisible: () => visible.has("is-visible"),
         icon, modal, switches, requests, window, errors, messages,
-        reloads: () => reloads,
+        reloads: () => reloads, googleScripts, receive: data => receive({ data }),
         async click(action) {
             const button = element({ dataset: { cookieAction: action } });
             clickHandler({ target: { closest: () => button } });
@@ -139,7 +146,7 @@ test("fresh modal starts with optional switches off and submits analytics-only w
     assert.equal(request.options.body.get("Functional"), "false");
     assert.equal(request.options.body.get("Analytics"), "true");
     assert.equal(request.options.body.get("Advertising"), "false");
-    assert.equal(page.reloads(), 1);
+    assert.equal(page.reloads(), 0);
 });
 
 test("a first visit shows the banner while web fonts are still loading", () => {
@@ -147,7 +154,7 @@ test("a first visit shows the banner while web fonts are still loading", () => {
     assert.equal(page.bannerVisible(), true);
 });
 
-test("withdrawal disables the current GA4 instance before refreshing the layout", async () => {
+test("withdrawal disables the current GA4 instance without refreshing the layout", async () => {
     const page = consentPage({
         saved: [true, true, true],
         replies: [{ status: 200, result: { changed: true, analytics: false } }]
@@ -162,7 +169,7 @@ test("withdrawal disables the current GA4 instance before refreshing the layout"
     assert.equal(page.requests[0].options.body.get("Analytics"), "false");
     assert.equal(page.window["ga-disable-G-TEST"], true);
     assert.equal(page.messages[0].analytics, false);
-    assert.equal(page.reloads(), 1);
+    assert.equal(page.reloads(), 0);
 });
 
 test("failed saves keep the choice visible and stable request ID is reused on retry", async () => {
@@ -175,7 +182,7 @@ test("failed saves keep the choice visible and stable request ID is reused on re
     assert.equal(page.reloads(), 0);
     await page.click("reject");
     assert.equal(page.requests[0].options.body.get("EventId"), page.requests[1].options.body.get("EventId"));
-    assert.equal(page.reloads(), 1);
+    assert.equal(page.reloads(), 0);
 });
 
 test("saving unchanged choices closes the modal without reloading", async () => {
@@ -211,4 +218,40 @@ test("an outdated form displays the localized policy message and keeps the modal
     assert.equal(page.errors[1].textContent, "Policy changed");
     assert.equal(page.modal.hidden, false);
     assert.equal(page.reloads(), 0);
+});
+
+test("accept, revoke and grant again update the open page and never duplicate GA4 config", async () => {
+    const page = consentPage({ replies: [true, false, true].map(analytics => ({
+        status: 200, result: { changed: true, analytics }
+    })) });
+    assert.equal(page.googleScripts.length, 0);
+    await page.click("accept");
+    assert.equal(page.bannerVisible(), false);
+    assert.equal(page.icon.hidden, false);
+    assert.equal(page.googleScripts.length, 1);
+    await page.click("edit");
+    assert.deepEqual(page.switches.map(s => s.checked), [true, true, true]);
+    await page.click("reject");
+    assert.equal(page.window["ga-disable-G-TEST"], true);
+    await page.click("edit");
+    assert.deepEqual(page.switches.map(s => s.checked), [false, false, false]);
+    page.switches[1].checked = true;
+    await page.click("custom");
+    assert.equal(page.window["ga-disable-G-TEST"], false);
+    assert.equal(page.googleScripts.length, 1);
+    assert.equal(page.window.dataLayer.filter(c => c[0] === "config").length, 1);
+    assert.equal(page.requests.length, 3);
+    assert.equal(page.reloads(), 0);
+});
+
+test("another tab adopts the saved choices without an extra POST or a refresh", async () => {
+    const sender = consentPage({ replies: [{ status: 200, result: { changed: true, analytics: false } }] });
+    const receiver = consentPage({ saved: [true, true, true], replies: [] });
+    await sender.click("reject");
+    receiver.receive(sender.messages[0]);
+    await receiver.click("edit");
+    assert.deepEqual(receiver.switches.map(s => s.checked), [false, false, false]);
+    assert.equal(receiver.window["ga-disable-G-TEST"], true);
+    assert.equal(receiver.requests.length, 0);
+    assert.equal(receiver.reloads(), 0);
 });

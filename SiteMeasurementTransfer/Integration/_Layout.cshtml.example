@@ -1,5 +1,5 @@
 @* Ziyaretçi sitesinde <head> içinde, mevcut cookie-analytics.js bloğunun hemen altında. *@
-@if (cookieCopy != null && cookiePreferences?.Analytics == true)
+@if (cookieCopy != null)
 {
-    @await Html.PartialAsync("~/Views/Shared/_PartnerTracking.cshtml", cookiePreferences)
+    @await Html.PartialAsync("~/Views/Shared/_PartnerTracking.cshtml", cookiePreferences ?? CookiePreferences.EssentialOnly)
 }

@@ -34,9 +34,10 @@
 {
     <link rel="stylesheet" href="~/css/components/cookie-consent.css" asp-append-version="true" />
 }
-@if (loadGoogleAnalytics)
+@if (cookieCopy != null && !string.IsNullOrEmpty(measurementId))
 {
     <script id="ykbCookieAnalytics" src="~/js/components/cookie-analytics.js"
+            data-analytics-allowed="@(loadGoogleAnalytics ? "true" : "false")"
             data-measurement-id="@measurementId" data-cookie-prefix="@CookieConsentSettings.AnalyticsCookiePrefix"
             asp-append-version="true" defer></script>
 }

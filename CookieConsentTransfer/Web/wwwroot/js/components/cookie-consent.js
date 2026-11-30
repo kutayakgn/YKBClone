@@ -8,17 +8,19 @@
     const modal = document.getElementById("cookieModal");
     const icon = document.getElementById("cookieIcon");
     const form = document.getElementById("cookieConsentToken");
+    const policyVersion = form.elements.namedItem("PolicyVersion").value;
     const switches = Array.from(modal.querySelectorAll("input[data-cookie-field]"));
     const controls = Array.from(root.querySelectorAll("button[data-cookie-action]"));
     const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("ykb-cookie-consent") : null;
-    const choices = switches.map(input => input.checked);
-    const hasChoice = root.dataset.hasChoice === "true";
+    let choices = switches.map(input => input.checked);
+    let hasChoice = root.dataset.hasChoice === "true";
     let previousFocus;
     let saving = false;
     let lastRequest;
 
     function showRestingState() {
         if (modal.hidden) {
+            banner.hidden = hasChoice;
             banner.classList.toggle("is-visible", !hasChoice);
             icon.hidden = !hasChoice;
         }
@@ -51,9 +53,16 @@
         }
     }
 
-    function disableAnalytics() {
-        const id = document.getElementById("ykbCookieAnalytics")?.dataset.measurementId;
-        if (id) window["ga-disable-" + id] = true;
+    function setAnalytics(allowed) {
+        window.dispatchEvent(new CustomEvent("ykb:analytics-consent", { detail: allowed }));
+    }
+
+    function applyChoices(values, analytics) {
+        choices = values;
+        hasChoice = true;
+        root.dataset.hasChoice = "true";
+        setAnalytics(analytics);
+        showRestingState();
     }
 
     async function save(action) {
@@ -93,11 +102,9 @@
                 throw new Error("Unexpected cookie preference response");
             }
 
-            if (!result.analytics) disableAnalytics();
-            if (result.changed || !hasChoice || submitted.some((value, index) => value !== choices[index])) {
-                if (result.changed) channel?.postMessage({ analytics: result.analytics });
-                window.location.reload();
-                return;
+            applyChoices(submitted, result.analytics);
+            if (result.changed) {
+                channel?.postMessage({ analytics: result.analytics, choices: submitted, policyVersion });
             }
             lastRequest = undefined;
             closeAfterSave = true;
@@ -145,11 +152,14 @@
     });
 
     channel?.addEventListener("message", event => {
-        if (event.data?.analytics === false) {
-            disableAnalytics();
-        }
-        if (typeof event.data?.analytics === "boolean") {
-            // Keep this page's forms intact. Refresh stale preferences before opening the editor.
+        const message = event.data;
+        if (typeof message?.analytics !== "boolean") return;
+        if (message.policyVersion === policyVersion && Array.isArray(message.choices) &&
+            message.choices.length === switches.length && message.choices.every(value => typeof value === "boolean")) {
+            applyChoices(message.choices, message.analytics);
+        } else {
+            // A tab on another policy or an older release cannot supply this editor's choices.
+            if (!message.analytics) setAnalytics(false);
             root.addEventListener("click", refreshBeforeEditing, { capture: true });
         }
     });
@@ -162,7 +172,7 @@
     }
 
     window.addEventListener("pagehide", event => {
-        if (event.persisted) disableAnalytics();
+        if (event.persisted) setAnalytics(false);
     });
 
     window.addEventListener("pageshow", event => {

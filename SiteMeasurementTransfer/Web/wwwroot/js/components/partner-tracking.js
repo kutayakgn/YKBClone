@@ -22,23 +22,38 @@
     const layer = hasDataroid ? (window[layerName] = window[layerName] || []) : null;
     let pending = [];
     let ready = false;
-    let stopped = false;
+    let trackingAllowed = false;
+    let requested = false;
+    let pageViewSent = false;
 
     function emit(event) {
-        if (stopped) return;
+        if (!trackingAllowed) return;
         if (ready) layer.push(event);
         else if (pending.length < 20) pending.push(event);
     }
 
-    function stop() {
-        if (stopped) return;
-        stopped = true;
-        pending = [];
-        if (ready) layer.push({ event: "k13.partner_consent_update" });
+    function sendPageView() {
+        if (!pageViewSent && ready && trackingAllowed) {
+            pageViewSent = true;
+            emit({ event: "k13.dataroid_page_view" });
+        }
+    }
+
+    function setConsent(allowed) {
+        if (allowed === trackingAllowed) return;
+        trackingAllowed = allowed;
+        if (!trackingAllowed) pending = [];
+        if (!layer) return;
+        if (requested) {
+            layer.push({ event: "k13.partner_consent_update" });
+            sendPageView();
+        } else if (allowed) {
+            loadContainer();
+        }
     }
 
     window.YkbPartnerTracking = {
-        get analyticsAllowed() { return hasDataroid && !stopped; }
+        get analyticsAllowed() { return hasDataroid && trackingAllowed; }
     };
     const buttons = new Map([
         ["home_personal_loan_apply", ["AnasayfaBIK_HemenBasvur_ButtonClick", "Aninda_Basvuru"]],
@@ -57,7 +72,7 @@
 
     // Window capture runs before the existing button component handles navigation on document.
     window.addEventListener("click", event => {
-        if (stopped || event.button !== 0 || !event.target?.closest) return;
+        if (!trackingAllowed || event.button !== 0 || !event.target?.closest) return;
         const control = event.target.closest("a[data-partner-click]");
         if (!control || control.matches("[aria-disabled='true'], [role='tab'], [data-bs-toggle], [data-toggle]")) return;
         const mapping = buttons.get(control.dataset.partnerClick);
@@ -91,43 +106,37 @@
         });
     }, { capture: true });
 
-    // The existing consent script broadcasts any saved change, even when analytics stays the same.
-    if (typeof BroadcastChannel === "function") {
-        const channel = new BroadcastChannel("ykb-cookie-consent");
-        channel.addEventListener("message", event => {
-            if (typeof event.data?.analytics !== "boolean" || stopped) return;
-            stop();
-            window.location.reload();
+    window.addEventListener("ykb:analytics-consent", event => setConsent(event.detail === true));
+    window.addEventListener("pagehide", event => {
+        if (event.persisted) setConsent(false);
+    });
+
+    function loadContainer() {
+        requested = true;
+        layer.push({
+            k13_dataroid_sdk_key: config.dataroidSdkKey,
+            k13_dataroid_endpoint: config.dataroidEndpoint,
+            k13_dataroid_app_name: config.dataroidAppName,
+            k13_dataroid_app_version: config.dataroidAppVersion,
+            k13_page_path: config.pagePath
         });
+        layer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+        const gtm = document.createElement("script");
+        gtm.async = true;
+        gtm.src = "https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(config.containerId) + "&l=" + layerName;
+        gtm.referrerPolicy = "no-referrer";
+        if (loader.nonce) gtm.nonce = loader.nonce;
+        gtm.addEventListener("load", () => {
+            ready = true;
+            sendPageView();
+            for (const event of pending) {
+                if (!trackingAllowed) break;
+                layer.push(event);
+            }
+            pending = [];
+        });
+        document.head.append(gtm);
     }
 
-    window.addEventListener("pagehide", event => {
-        if (event.persisted) stop();
-    });
-
-    if (!layer) return;
-    layer.push({
-        k13_dataroid_sdk_key: config.dataroidSdkKey,
-        k13_dataroid_endpoint: config.dataroidEndpoint,
-        k13_dataroid_app_name: config.dataroidAppName,
-        k13_dataroid_app_version: config.dataroidAppVersion,
-        k13_page_path: config.pagePath
-    });
-    layer.push({ "gtm.start": Date.now(), event: "gtm.js" });
-    const gtm = document.createElement("script");
-    gtm.async = true;
-    gtm.src = "https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(config.containerId) + "&l=" + layerName;
-    gtm.referrerPolicy = "no-referrer";
-    if (loader.nonce) gtm.nonce = loader.nonce;
-    gtm.addEventListener("load", () => {
-        if (stopped) return;
-        ready = true;
-        emit({ event: "k13.dataroid_page_view" });
-        for (const event of pending) {
-            if (stopped) break;
-            layer.push(event);
-        }
-        pending = [];
-    });
-    document.head.append(gtm);
+    setConsent(config.analyticsAllowed === "true");
 })();

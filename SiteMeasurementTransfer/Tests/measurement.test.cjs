@@ -15,7 +15,6 @@ function page({ attributes = {}, pathname = "/" } = {}) {
     const scripts = [];
     const windowEvents = {};
     let reloads = 0;
-    let broadcast;
     const window = {
         dataLayer: defaultDataLayer,
         gtag,
@@ -27,7 +26,7 @@ function page({ attributes = {}, pathname = "/" } = {}) {
         currentScript: {
             nonce: "site-nonce",
             dataset: {
-                containerId: "GTM-TEST", dataroidSdkKey: "staging-public-key",
+                analyticsAllowed: "true", containerId: "GTM-TEST", dataroidSdkKey: "staging-public-key",
                 dataroidEndpoint: "https://staging.api.dataroid.com",
                 dataroidAppName: "staging-site", dataroidAppVersion: "1.0",
                 pagePath: "/", ...attributes
@@ -36,18 +35,7 @@ function page({ attributes = {}, pathname = "/" } = {}) {
         createElement: () => ({ addEventListener(event, handler) { this[event] = handler; } }),
         head: { append: element => scripts.push(element) }
     };
-    const context = {
-        window,
-        document, URL,
-        BroadcastChannel: class {
-            constructor(name) {
-                assert.equal(name, "ykb-cookie-consent");
-            }
-            addEventListener(event, handler) {
-                if (event === "message") broadcast = handler;
-            }
-        }
-    };
+    const context = { window, document, URL };
 
     runInNewContext(loader, context);
     return {
@@ -55,7 +43,7 @@ function page({ attributes = {}, pathname = "/" } = {}) {
         runAgain: () => runInNewContext(loader, context),
         reloads: () => reloads,
         events: () => Array.from(window.ykbPartnerLayer || [], item => item.event).filter(Boolean),
-        receive: data => broadcast({ data }),
+        consent: allowed => windowEvents["ykb:analytics-consent"]({ detail: allowed }),
         load: () => scripts[0].load(),
         click(name, target, disabled = false, mobileLink = null, tab = false) {
             const anchor = {
@@ -111,16 +99,15 @@ test("button clicks use the inventory names and safe parameters", () => {
     assert.ok(!JSON.stringify(site.window.ykbPartnerLayer).includes("token=omit"));
 });
 
-test("a saved preference received before GTM loads discards queued events and refreshes the active tab", () => {
+test("a saved preference received before GTM loads discards queued events without refreshing the active tab", () => {
     const site = page();
     site.click("home_personal_loan_apply", "/basvuru-merkezi");
-    site.receive({ unrelated: true });
     assert.equal(site.window.YkbPartnerTracking.analyticsAllowed, true);
-    site.receive({ analytics: false });
+    site.consent(false);
     site.load();
-    assert.equal(site.reloads(), 1);
+    assert.equal(site.reloads(), 0);
     assert.equal(site.window.YkbPartnerTracking.analyticsAllowed, false);
-    assert.deepEqual(site.events(), ["gtm.js"]);
+    assert.deepEqual(site.events(), ["gtm.js", "k13.partner_consent_update"]);
 });
 
 test("a loaded page signals Dataroid consent revocation and stops events when cached in history", () => {
@@ -163,7 +150,7 @@ test("GTM template reads the saved analytics decision for Dataroid", () => {
 test("Razor uses existing saved category preferences, excludes preview and reads provider values from Kentico", () => {
     const tracking = source("Web/Views/Shared/_PartnerTracking.cshtml");
     const settings = source("Infrastructure/CookieConsent/PartnerSettings.cs");
-    assert.match(tracking, /Model\?\.Analytics != true/);
+    assert.match(tracking, /data-analytics-allowed="@\(Model\?\.Analytics == true/);
     assert.match(tracking, /Context\.Request\.QueryString\.HasValue/);
     assert.match(tracking, /\.Preview\(\)\.Enabled/);
     assert.match(tracking, /\.PageBuilder\(\)\.EditMode/);
@@ -235,4 +222,22 @@ test("documented button choices reproduce the GA4 names and matching Dataroid tr
     const clickSignals = site.events().filter(name => name.endsWith("ButtonClick"));
     assert.equal(clickSignals.length, 11);
     for (const eventName of clickSignals) assert.ok(triggerCsv.includes(eventName + ",Custom Event"));
+});
+
+test("partner tracking follows grants and withdrawals on the same document", () => {
+    const site = page({ attributes: { analyticsAllowed: "false", gaId: "G-TEST" } });
+    assert.equal(site.scripts.length, 0);
+    site.click("electricity", "/bill");
+    assert.equal(site.gaEvents.length, 0);
+    site.consent(true);
+    site.load();
+    site.consent(false);
+    site.click("electricity", "/bill");
+    assert.equal(site.gaEvents.length, 0);
+    site.consent(true);
+    site.click("electricity", "/bill");
+    assert.equal(site.gaEvents.length, 1);
+    assert.equal(site.scripts.length, 1);
+    assert.equal(site.events().filter(event => event === "k13.dataroid_page_view").length, 1);
+    assert.equal(site.reloads(), 0);
 });
