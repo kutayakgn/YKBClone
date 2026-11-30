@@ -35,6 +35,17 @@ Bu sıralamayla endpoint boş bir 404 döndüğünde yönlendirme kararı özel 
 
 ## Ortamda doğrulama
 
+### Mevcut yönlendirmeleri JSON dosyasından aktarma
+
+1. Güncel `Web/Controllers/Redirect301ImportController.cs` ile `Web/Middleware/NotFoundRedirectMiddleware.cs` dosyalarını live site projesindeki karşılıklarına kopyala. Controller, middleware ile aynı path doğrulamasını kullanır.
+2. Live site projesindeki `wwwroot/redirects.json` dosyasını UTF-8 olarak kaydet. Beklenen biçim `[{"From":"/eski-kredi","To":"/bireysel/ihtiyac-kredisi"}]`.
+3. Projeyi **Development** ortamında çalıştır. Sitenin localhost adresinde `/local-tools/redirect301-import` yolunu aç ve **Yönlendirmeleri aktar** düğmesine bas. Veriler o uygulamanın bağlı olduğu Kentico veritabanına yazılır.
+4. Yanıtta `eklenen`, `tablodaMevcut` ve `dosyadaTekrar` sayılarını kontrol et. Tabloda kaynak zaten varsa mevcut hedef korunur. Aynı dosyayı tekrar çalıştırdığında `eklenen` sıfır olur.
+
+Dosyanın tamamı yazma işleminden önce kontrol edilir. Geçersiz satır veya aynı kaynak için iki farklı hedef bulunursa satır sırası döner. Kayıtlar tek veritabanı transaction'ında eklenir.
+
+### HTTP yanıtlarını kontrol etme
+
 Örnek satırı ekledikten sonra eski yolun gerçekten 404, yeni yolun ise 200 dönen bir sayfa olduğundan emin ol. Aşağıdaki istekleri sitenin kendi adresiyle çalıştır.
 
 ```powershell

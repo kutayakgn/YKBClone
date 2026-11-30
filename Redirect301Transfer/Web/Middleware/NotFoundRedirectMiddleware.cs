@@ -96,9 +96,9 @@ public sealed class NotFoundRedirectMiddleware
         return rules;
     }
 
-    private static string Key(PathString path) => path.ToUriComponent().TrimEnd('/');
+    internal static string Key(PathString path) => path.ToUriComponent().TrimEnd('/');
 
-    private static bool TryReadPath(string? value, out PathString path)
+    internal static bool TryReadPath(string? value, out PathString path)
     {
         path = PathString.Empty;
         value = value?.Trim();
