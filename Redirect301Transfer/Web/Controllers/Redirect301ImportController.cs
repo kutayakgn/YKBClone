@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Hosting;
 using YkbYapikredi.Web.Middleware;
+using RedirectUrl = YkbYapikredi.Web.Middleware.NotFoundRedirectMiddleware.RedirectUrl;
 
 namespace YkbYapikredi.Web.Controllers;
 
@@ -20,6 +21,7 @@ public sealed class Redirect301ImportController : Controller
 {
     private const string Table = NotFoundRedirectMiddleware.TableClassName;
     private static readonly object ImportLock = new();
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private readonly IWebHostEnvironment environment;
 
     public Redirect301ImportController(IWebHostEnvironment environment)
@@ -66,7 +68,7 @@ public sealed class Redirect301ImportController : Controller
         try
         {
             using var stream = file.CreateReadStream();
-            rows = await JsonSerializer.DeserializeAsync<List<RedirectRow?>>(stream,
+            rows = await JsonSerializer.DeserializeAsync<List<RedirectRow?>>(stream, JsonOptions,
                 cancellationToken: cancellationToken);
         }
         catch (JsonException ex)
@@ -76,31 +78,30 @@ public sealed class Redirect301ImportController : Controller
         if (rows == null)
             return BadRequest(new { hata = "JSON kökünde bir dizi bekleniyor." });
 
-        var unique = new Dictionary<string, RedirectRow>(StringComparer.OrdinalIgnoreCase);
+        var unique = new Dictionary<RedirectUrl, RedirectRow>();
         for (int i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
-            if (row == null || !NotFoundRedirectMiddleware.TryReadPath(row.From, out var from)
+            if (row == null || !NotFoundRedirectMiddleware.TryReadSourcePath(row.From, out var from)
                 || !NotFoundRedirectMiddleware.TryReadPath(row.To, out var to)
                 || row.From!.Trim().Length > 512 || row.To!.Trim().Length > 512)
                 return BadRequest(new { sira = i + 1, hata = "From ve To en fazla 512 karakterlik geçerli site içi path olmalı." });
 
-            var key = NotFoundRedirectMiddleware.Key(from);
-            if (unique.Comparer.Equals(key, NotFoundRedirectMiddleware.Key(to)))
+            if (from == to)
                 return BadRequest(new { sira = i + 1, hata = "Kaynak kendisine yönleniyor." });
 
-            if (!unique.TryAdd(key, row) &&
-                !string.Equals(unique[key].To!.Trim(), row.To.Trim(), StringComparison.Ordinal))
+            if (!unique.TryAdd(from, row) &&
+                !string.Equals(unique[from].To!.Trim(), row.To.Trim(), StringComparison.Ordinal))
                 return BadRequest(new { sira = i + 1, row.From, hata = "JSON içinde aynı kaynak için farklı hedefler var." });
         }
 
         lock (ImportLock)
         {
             using var transaction = new CMSTransactionScope();
-            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var existing = new HashSet<RedirectUrl>();
             foreach (var item in CustomTableItemProvider.GetItems(Table).Columns("[From]"))
-                if (NotFoundRedirectMiddleware.TryReadPath(item.GetValue("From") as string, out var from))
-                    existing.Add(NotFoundRedirectMiddleware.Key(from));
+                if (NotFoundRedirectMiddleware.TryReadSourcePath(item.GetValue("From") as string, out var from))
+                    existing.Add(from);
 
             int inserted = 0;
             foreach (var pair in unique)

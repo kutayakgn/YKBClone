@@ -28,7 +28,8 @@ Bu sıralamayla endpoint boş bir 404 döndüğünde yönlendirme kararı özel 
 ## Eşleşme ve önbellek
 
 - Çalışan bir sayfa, yolu tabloda bulunsa bile normal yanıtını verir. Diğer durum kodları için de yönlendirme tablosu okunmaz.
-- Eşleşme uygulama köküne göre yapılır. Büyük/küçük harf ve sondaki eğik çizgi farkı yok sayılır. Query string aramaya katılmaz ve hedefe taşınmaz. Sanal dizin kullanılıyorsa hedefe `PathBase` eklenir.
+- Eşleşme uygulama köküne göre yapılır. `From` başında `/` isteğe bağlıdır. Yolun büyük/küçük harf farkı yok sayılır, sondaki `/` ise eşleşmenin parçasıdır. Örneğin `krediler/` → `/krediler` kaydı `/krediler/` isteği 404 döndüğünde çalışır.
+- Parametreli bir istekte önce yol ve query string birlikte aranır. Parametrelerin sırası, büyük/küçük harfi ve URL kodlaması eşleşmeye dahildir. Eşleşme yoksa aynı yolun parametresiz `From` kaydı denenir. Hedefe yalnızca `To` alanında yazılı parametreler gönderilir. `To` sonundaki `/` korunur. `To` değeri `/` ise hedef uygulamanın ana sayfasıdır. Sanal dizin kullanılıyorsa tüm hedeflere `PathBase` eklenir.
 - İlk 404 iki alanı tek sorguda okur. Aynı uygulama sunucusundaki sonraki 404'ler, kayıt bulunsa da bulunmasa da, bellekte ortalama O(1) maliyetle aranır. Bu okuma modeli için ayrıca SQL indeksi oluşturmak gerekmez.
 - Kentico üzerinden satır ekleme, güncelleme veya silme, `customtableitem.ykbyapikredi.redirect301|all` bağımlılığını geçersiz kılar. Sonraki 404 listeyi yeniden yükler. Önbellek süresi 60 dakikadır. Admin ve live site ayrı çalışıyorsa değişikliğin diğer sunuculara iletilmesi Kentico web farm senkronizasyonuna bağlıdır.
 - Geçersiz veya site dışı hedefler atlanır. Aynı kaynaktan birden fazla geçerli kural varsa ya da kaynak kendisini hedefliyorsa o yol 404 kalır. Tablo okunamazsa hata loglanır ve mevcut 404 akışı devam eder.
@@ -38,7 +39,7 @@ Bu sıralamayla endpoint boş bir 404 döndüğünde yönlendirme kararı özel 
 ### Mevcut yönlendirmeleri JSON dosyasından aktarma
 
 1. Güncel `Web/Controllers/Redirect301ImportController.cs` ile `Web/Middleware/NotFoundRedirectMiddleware.cs` dosyalarını live site projesindeki karşılıklarına kopyala. Controller, middleware ile aynı path doğrulamasını kullanır.
-2. Live site projesindeki `wwwroot/redirects.json` dosyasını UTF-8 olarak kaydet. Beklenen biçim `[{"From":"/eski-kredi","To":"/bireysel/ihtiyac-kredisi"}]`.
+2. Live site projesindeki `wwwroot/redirects.json` dosyasını UTF-8 olarak kaydet. Örnek içerik `[{"from":"krediler/","to":"/krediler"}]`. `From` ve `To` alan adları büyük veya küçük harfle yazılabilir. Bu örnekte tabloya kaynak `krediler/`, hedef `/krediler` olarak yazılır.
 3. Projeyi **Development** ortamında çalıştır. Sitenin localhost adresinde `/local-tools/redirect301-import` yolunu aç ve **Yönlendirmeleri aktar** düğmesine bas. Veriler o uygulamanın bağlı olduğu Kentico veritabanına yazılır.
 4. Yanıtta `eklenen`, `tablodaMevcut` ve `dosyadaTekrar` sayılarını kontrol et. Tabloda kaynak zaten varsa mevcut hedef korunur. Aynı dosyayı tekrar çalıştırdığında `eklenen` sıfır olur.
 
